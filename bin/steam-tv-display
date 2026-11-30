@@ -43,7 +43,8 @@ PREV_SINK_FILE="$STATE_DIR/prev-sink"
 PREV_MON_MODE_FILE="$STATE_DIR/prev-mon-mode"
 mkdir -p "$STATE_DIR"
 
-log() { printf '[steam-tv-display] %s\n' "$*"; }
+# stderr, so a log line inside a $(...) helper never ends up in its output
+log() { printf '[steam-tv-display] %s\n' "$*" >&2; }
 
 # --- audio helpers ---------------------------------------------------------
 tv_sink() {
@@ -162,12 +163,25 @@ o = next((o for o in outs if o.get("uuid") == uuid), None)
 if o is None:
     sys.exit("no saved config for uuid %s" % uuid)
 m = o.get("mode") or {}
-w, h, r = m.get("width"), m.get("height"), m.get("refreshRate")
-if not (w and h and r):
-    sys.exit("saved config for %s has no usable mode" % uuid)
+cvt = m.get("cvt")
+if cvt:
+    # Plasma >= 6.8 stores the full modeline: clock in kHz plus timings.
+    w, h = cvt.get("hdisplay"), cvt.get("vdisplay")
+    ht, vt, clk = cvt.get("htotal"), cvt.get("vtotal"), cvt.get("clock")
+    if not (w and h and ht and vt and clk):
+        sys.exit("saved config for %s has no usable mode" % uuid)
+    hz = clk * 1000 / (ht * vt)
+    flags = cvt.get("flags", 0)
+    if flags & 0x10: hz *= 2   # DRM_MODE_FLAG_INTERLACE
+    if flags & 0x20: hz /= 2   # DRM_MODE_FLAG_DBLSCAN
+    hz = round(hz)
+else:
+    # Older entries: width/height plus refreshRate in mHz.
+    w, h, r = m.get("width"), m.get("height"), m.get("refreshRate")
+    if not (w and h and r):
+        sys.exit("saved config for %s has no usable mode" % uuid)
+    hz = round(r / 1000)
 scale = o.get("scale", 1) or 1
-# kscreen-doctor wants refresh in Hz; KWin stores mHz.
-hz = round(r / 1000)
 print("MODE=%dx%d@%d SCALE=%s LOGICAL_W=%d" % (w, h, hz, scale, round(w / scale)))
 PY
 }

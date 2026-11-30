@@ -5,10 +5,10 @@ PartOf=graphical-session.target
 
 [Service]
 Type=simple
-# Inherits DISPLAY/WAYLAND_DISPLAY/DBUS/XAUTHORITY from the user session,
-# but set the essentials explicitly so it works even if imported late.
-Environment=DISPLAY=:1
-Environment=WAYLAND_DISPLAY=wayland-0
+# Inherits DISPLAY/WAYLAND_DISPLAY/DBUS/XAUTHORITY from the user manager, which
+# Plasma populates before graphical-session.target. Do NOT pin them here: the
+# socket name is not stable (KWin moved to wayland-1 when a stale wayland-0 was
+# left behind), and a pinned value overrides the correct imported one.
 ExecStart=%h/.local/bin/steam-tv-display watch
 Restart=on-failure
 RestartSec=3
